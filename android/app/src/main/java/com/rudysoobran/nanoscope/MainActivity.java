@@ -51,12 +51,14 @@ public class MainActivity extends Activity {
             }
 
             String path = uri.getPath();
-            if (path == null || !path.startsWith("/assets/") || path.contains("..")) {
+            if (path == null || !path.startsWith("/") || path.contains("..")) {
                 return notFound();
             }
 
-            String assetPath = path.substring("/assets/".length());
-            if (assetPath.isEmpty()) {
+            String assetPath = path.startsWith("/assets/")
+                    ? path.substring("/assets/".length())
+                    : path.substring(1);
+            if (assetPath.isEmpty() || "assets".equals(assetPath)) {
                 assetPath = "index.html";
             }
             try {
