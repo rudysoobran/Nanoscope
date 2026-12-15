@@ -1,0 +1,6 @@
+{
+  "name": "NanoScope",
+  "description": "Precision digital multimeter and dual-channel oscilloscope powered by Arduino Nano via Web Serial.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
