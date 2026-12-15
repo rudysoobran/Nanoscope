@@ -1,0 +1,25 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.rudysoobran.nanoscope'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.rudysoobran.nanoscope'
+        minSdk 23
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+    }
+}
+
+tasks.register('copyWebAssets', Copy) {
+    from "${rootProject.projectDir}/../dist"
+    into "${projectDir}/src/main/assets"
+}
+
+tasks.named('preBuild').configure {
+    dependsOn tasks.named('copyWebAssets')
+}
