@@ -180,7 +180,6 @@ public final class AndroidHardwareBridge {
         String rxUuid,
         String requestId
     ) {
-        if (gatt != bluetoothGatt) return;
         bluetoothRequestId = requestId;
         bluetoothProfile = profile;
         customServiceUuid = serviceUuid;
