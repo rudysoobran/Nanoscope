@@ -20,6 +20,7 @@ import java.util.Collections;
 public class MainActivity extends Activity {
     private static final String APP_HOST = "appassets.androidplatform.net";
     private WebView webView;
+    private AndroidHardwareBridge hardwareBridge;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -29,9 +30,23 @@ public class MainActivity extends Activity {
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
+        hardwareBridge = new AndroidHardwareBridge(this, webView);
+        webView.addJavascriptInterface(hardwareBridge, "AndroidHardware");
         webView.setWebViewClient(new LocalAssetClient());
         setContentView(webView);
         webView.loadUrl("https://" + APP_HOST + "/index.html");
+    }
+
+    @Override
+    public void onRequestPermissionsResult(
+        int requestCode,
+        String[] permissions,
+        int[] grantResults
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (hardwareBridge != null) {
+            hardwareBridge.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        }
     }
 
     @Override
@@ -41,6 +56,17 @@ public class MainActivity extends Activity {
         } else {
             super.onBackPressed();
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (hardwareBridge != null) hardwareBridge.close();
+        if (webView != null) {
+            webView.removeJavascriptInterface("AndroidHardware");
+            webView.destroy();
+            webView = null;
+        }
+        super.onDestroy();
     }
 
     private final class LocalAssetClient extends WebViewClient {
