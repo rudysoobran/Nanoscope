@@ -1,0 +1,64 @@
+name: Build & Publish Android APK
+
+on:
+  push:
+    branches:
+      - main
+      - apk-build
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v4.0.4
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build web app
+        run: |
+          npm install --legacy-peer-deps --no-audit --no-fund
+          npm run build
+
+      - name: Build Android APK
+        run: gradle -p android :app:assembleDebug
+
+      - name: Prepare APK asset
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk nanoscope-android.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nanoscope-debug-apk
+          path: nanoscope-android.apk
+          if-no-files-found: error
+
+      - name: Publish APK to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest nanoscope-android.apk --clobber
+          else
+            gh release create latest nanoscope-android.apk \
+              --title "NanoScope Android APK" \
+              --notes "Automated Android APK build for NanoScope."
+          fi

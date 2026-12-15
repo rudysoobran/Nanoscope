@@ -3,7 +3,7 @@ import QRCode from 'qrcode';
 import { Check, Copy, Download, QrCode, Smartphone } from 'lucide-react';
 
 const APK_DIRECT_DOWNLOAD_URL =
-  'https://github.com/rudysoobran/Nanoscope/actions/runs/49521434464#artifacts';
+  'https://github.com/rudysoobran/Nanoscope/releases/latest/download/nanoscope-android.apk';
 
 interface QrInstallSectionProps {
   compact?: boolean;
@@ -93,9 +93,10 @@ export const QrInstallSection: React.FC<QrInstallSectionProps> = ({ compact = fa
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">
               Scan this QR code with your <span className="text-slate-200">Samsung S20 FE</span>{' '}
-              camera to download the <span className="text-emerald-300">nanoscope-debug-apk</span>{' '}
-              build directly from{' '}
-              <span className="font-mono text-slate-200">rudysoobran/Nanoscope (apk-build)</span>.
+              camera to download <span className="text-emerald-300">nanoscope-android.apk</span>{' '}
+              directly from the{' '}
+              <span className="font-mono text-slate-200">rudysoobran/Nanoscope</span> GitHub
+              Release.
             </p>
           </div>
 
