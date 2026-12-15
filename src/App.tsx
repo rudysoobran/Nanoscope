@@ -285,6 +285,16 @@ export default function App() {
     ),
   });
 
+  useEffect(() => {
+    if (sourceMode === 'serial' && !serial.connected) {
+      setSourceMode('simulator');
+      setHardwareD7Short(null);
+    } else if (sourceMode === 'bluetooth' && !ble.connected) {
+      setSourceMode('simulator');
+      setHardwareD7Short(null);
+    }
+  }, [sourceMode, serial.connected, ble.connected]);
+
   const sendHardwareCommand = useCallback(
     (cmd: string) => {
       if (sourceMode === 'serial' && serial.connected) {
@@ -610,6 +620,7 @@ export default function App() {
           <NanoSetupView
             serialSupported={serial.serialSupported}
             usbSupported={serial.usbSupported}
+            androidUsbSupported={serial.androidUsbSupported}
             transportType={serial.transportType}
             deviceLabel={serial.deviceLabel}
             serialConnected={serial.connected}
@@ -739,6 +750,7 @@ export default function App() {
         onClose={() => setConnectModalOpen(false)}
         serialSupported={serial.serialSupported}
         usbSupported={serial.usbSupported}
+        androidUsbSupported={serial.androidUsbSupported}
         serialConnected={serial.connected}
         serialConnecting={serial.connecting}
         baudRate={serial.baudRate}

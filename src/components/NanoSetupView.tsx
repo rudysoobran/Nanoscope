@@ -12,6 +12,7 @@ import { QrInstallSection } from './QrInstallSection';
 interface NanoSetupViewProps {
   serialSupported: boolean;
   usbSupported: boolean;
+  androidUsbSupported: boolean;
   transportType: TransportType;
   deviceLabel: string | null;
   serialConnected: boolean;
@@ -25,6 +26,7 @@ interface NanoSetupViewProps {
 export const NanoSetupView: React.FC<NanoSetupViewProps> = ({
   serialSupported,
   usbSupported,
+  androidUsbSupported,
   transportType,
   deviceLabel,
   serialConnected,
@@ -85,12 +87,26 @@ export const NanoSetupView: React.FC<NanoSetupViewProps> = ({
           </p>
           <div className="pt-1 text-xs font-mono text-slate-400">
             {serialConnected
-              ? `● Connected (${transportType === 'webusb' ? 'USB-C WebUSB' : 'Web Serial'}) · ${
+              ? `● Connected (${
+                  transportType === 'android-usb'
+                    ? 'Android USB-C'
+                    : transportType === 'webusb'
+                    ? 'USB-C WebUSB'
+                    : 'Web Serial'
+                }) · ${
                   deviceLabel ?? 'Arduino Nano'
                 }`
               : bleConnected
               ? `● Connected (Bluetooth BLE) · ${bleDeviceName ?? 'Nano BLE'}`
-              : `USB: ${usbSupported ? 'WebUSB Ready' : serialSupported ? 'Web Serial Ready' : 'Unavailable'} · Bluetooth: ${
+              : `USB: ${
+                  androidUsbSupported
+                    ? 'Android USB Ready'
+                    : usbSupported
+                    ? 'WebUSB Ready'
+                    : serialSupported
+                    ? 'Web Serial Ready'
+                    : 'Unavailable'
+                } · Bluetooth: ${
                   bleSupported ? 'Web Bluetooth Ready' : 'Unavailable'
                 }`}
           </div>
@@ -100,7 +116,7 @@ export const NanoSetupView: React.FC<NanoSetupViewProps> = ({
           <button
             type="button"
             onClick={onConnectSerial}
-            disabled={!serialSupported && !usbSupported}
+            disabled={!serialSupported && !usbSupported && !androidUsbSupported}
             className="inline-flex min-h-[44px] items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-lg md:rounded-md bg-cyan-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-40 transition-colors"
           >
             <Usb className="h-4 w-4" />

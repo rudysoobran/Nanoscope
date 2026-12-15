@@ -9,6 +9,7 @@ interface ConnectModalProps {
   onClose: () => void;
   serialSupported: boolean;
   usbSupported: boolean;
+  androidUsbSupported: boolean;
   serialConnected: boolean;
   serialConnecting: boolean;
   baudRate: number;
@@ -31,6 +32,7 @@ export const ConnectModal: React.FC<ConnectModalProps> = ({
   onClose,
   serialSupported,
   usbSupported,
+  androidUsbSupported,
   serialConnected,
   serialConnecting,
   baudRate,
@@ -64,7 +66,7 @@ export const ConnectModal: React.FC<ConnectModalProps> = ({
               Connect Arduino Nano Hardware
             </h2>
             <p className="text-xs text-slate-400">
-              Choose wired USB-C OTG / Web Serial or wireless Bluetooth (B3LR151 / BLE UART).
+              Choose USB-C OTG serial or wireless Bluetooth (B3LR151 / BLE UART).
             </p>
           </div>
           <button
@@ -87,13 +89,19 @@ export const ConnectModal: React.FC<ConnectModalProps> = ({
                   <span>USB-C OTG / Serial</span>
                 </div>
                 <span className="font-mono text-[11px] text-slate-400">
-                  {serialConnected ? '● Connected' : usbSupported || serialSupported ? 'Ready' : 'Unavailable'}
+                  {serialConnected
+                    ? '● Connected'
+                    : androidUsbSupported
+                    ? 'Android USB Ready'
+                    : usbSupported || serialSupported
+                    ? 'Ready'
+                    : 'Unavailable'}
                 </span>
               </div>
 
               <p className="text-xs text-slate-400 leading-relaxed">
-                Uses WebUSB on Samsung S20 FE Chrome (USB-C OTG) or Web Serial on Desktop
-                Chrome/Edge for CH340, FT232RL, and CP2102 Nano boards.
+                Uses Android USB host support in the app, WebUSB on Android Chrome, or Web Serial
+                on desktop for CH340, FT232RL, and CP2102 Nano boards.
               </p>
 
               <div className="grid grid-cols-2 gap-2 text-xs">
@@ -129,7 +137,7 @@ export const ConnectModal: React.FC<ConnectModalProps> = ({
             <button
               type="button"
               onClick={onConnectSerial}
-              disabled={serialConnecting || (!serialSupported && !usbSupported)}
+              disabled={serialConnecting || (!serialSupported && !usbSupported && !androidUsbSupported)}
               className={`min-h-[44px] w-full rounded-md px-4 py-2 text-xs font-semibold transition-colors ${
                 serialConnected
                   ? 'border border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25'
@@ -158,8 +166,8 @@ export const ConnectModal: React.FC<ConnectModalProps> = ({
               </div>
 
               <p className="text-xs text-slate-400 leading-relaxed">
-                Pairs via Web Bluetooth GATT on Samsung S20 FE or Desktop Chrome. Supports
-                B3LR151 GATT bridges, Nordic NUS, and HM-10/JDY UART modules.
+                Uses native Bluetooth LE on Android and Web Bluetooth in compatible browsers.
+                Supports B3LR151 GATT bridges, Nordic NUS, and HM-10/JDY UART modules.
               </p>
 
               {bleConnected && bleDeviceName && (

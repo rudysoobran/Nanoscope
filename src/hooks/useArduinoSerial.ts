@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  decodeBase64,
+  encodeBase64,
+  getAndroidHardwareBridge,
+  requestNativeConnection,
+} from './androidHardware';
 
 export type SerialProtocol = 'auto' | 'binary' | 'csv';
-export type TransportType = 'serial' | 'webusb' | null;
+export type TransportType = 'serial' | 'webusb' | 'android-usb' | null;
 
 interface SerialPortLike {
   open: (options: { baudRate: number }) => Promise<void>;
@@ -83,6 +89,7 @@ export interface UseArduinoSerialOptions {
 }
 
 export function useArduinoSerial({ onSamplesBatch }: UseArduinoSerialOptions) {
+  const androidBridge = getAndroidHardwareBridge();
   const [serialSupported] = useState<boolean>(() => {
     if (typeof navigator === 'undefined') return false;
     return 'serial' in navigator;
@@ -92,8 +99,11 @@ export function useArduinoSerial({ onSamplesBatch }: UseArduinoSerialOptions) {
     if (typeof navigator === 'undefined') return false;
     return 'usb' in navigator;
   });
+  const [androidUsbSupported] = useState<boolean>(
+    () => androidBridge?.isUsbSupported() ?? false
+  );
 
-  const isSupported = serialSupported || usbSupported;
+  const isSupported = serialSupported || usbSupported || androidUsbSupported;
 
   const [connected, setConnected] = useState(false);
   const [connecting, setConnecting] = useState(false);
@@ -113,6 +123,8 @@ export function useArduinoSerial({ onSamplesBatch }: UseArduinoSerialOptions) {
   const usbIfaceRef = useRef<number>(0);
 
   const keepReadingRef = useRef(false);
+  const nativeUsbActiveRef = useRef(false);
+  const nativeParseStateRef = useRef({ binaryQueue: [] as number[], asciiBuffer: '' });
   const onBatchRef = useRef(onSamplesBatch);
   onBatchRef.current = onSamplesBatch;
 
@@ -139,6 +151,9 @@ export function useArduinoSerial({ onSamplesBatch }: UseArduinoSerialOptions) {
   const sendCommand = useCallback(
     async (cmd: string) => {
       const payload = new TextEncoder().encode(`${cmd.trim()}\n`);
+      if (transportType === 'android-usb' && nativeUsbActiveRef.current) {
+        return androidBridge?.writeUsb(encodeBase64(payload)) ?? false;
+      }
       if (transportType === 'serial' && portRef.current?.writable) {
         try {
           const writer = portRef.current.writable.getWriter();
@@ -159,11 +174,15 @@ export function useArduinoSerial({ onSamplesBatch }: UseArduinoSerialOptions) {
       }
       return false;
     },
-    [transportType]
+    [androidBridge, transportType]
   );
 
   const disconnect = useCallback(async () => {
     keepReadingRef.current = false;
+    if (nativeUsbActiveRef.current) {
+      androidBridge?.disconnectUsb();
+      nativeUsbActiveRef.current = false;
+    }
     try {
       if (readerRef.current) {
         await readerRef.current.cancel();
@@ -194,7 +213,7 @@ export function useArduinoSerial({ onSamplesBatch }: UseArduinoSerialOptions) {
     setConnecting(false);
     setTransportType(null);
     setDeviceLabel(null);
-  }, []);
+  }, [androidBridge]);
 
   const parseChunk = useCallback(
     (
@@ -274,6 +293,35 @@ export function useArduinoSerial({ onSamplesBatch }: UseArduinoSerialOptions) {
     },
     [protocol]
   );
+
+  useEffect(() => {
+    if (!androidUsbSupported) return;
+
+    const handleData = (event: Event) => {
+      const { base64 } = (event as CustomEvent<{ base64: string }>).detail;
+      try {
+        parseChunk(decodeBase64(base64), nativeParseStateRef.current);
+      } catch (readErr) {
+        setError(readErr instanceof Error ? readErr.message : 'Invalid USB data received.');
+      }
+    };
+    const handleDisconnect = (event: Event) => {
+      const { message } = (event as CustomEvent<{ message?: string }>).detail ?? {};
+      nativeUsbActiveRef.current = false;
+      setConnected(false);
+      setConnecting(false);
+      setTransportType(null);
+      setDeviceLabel(null);
+      if (message) setError(message);
+    };
+
+    window.addEventListener('nanoscope:usb-data', handleData);
+    window.addEventListener('nanoscope:usb-disconnected', handleDisconnect);
+    return () => {
+      window.removeEventListener('nanoscope:usb-data', handleData);
+      window.removeEventListener('nanoscope:usb-disconnected', handleDisconnect);
+    };
+  }, [androidUsbSupported, parseChunk]);
 
   // Configure USB-to-UART chip baud rate & line coding over WebUSB (for Android Chrome USB-C)
   const initWebUsbUart = async (device: UsbDeviceLike, activeBaud: number) => {
@@ -379,6 +427,29 @@ export function useArduinoSerial({ onSamplesBatch }: UseArduinoSerialOptions) {
       setError(null);
       const nav = navigator as NavigatorWithHardware;
       const activeBaud = requestedBaud ?? baudRate;
+
+      if (androidUsbSupported && androidBridge) {
+        setConnecting(true);
+        const requestId = `usb-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        const result = await requestNativeConnection('usb', requestId, () =>
+          androidBridge.requestUsb(activeBaud, requestId)
+        );
+        if (!result || result.error) {
+          setConnecting(false);
+          setError(result?.message || 'USB connection request timed out. Try again.');
+          return false;
+        }
+
+        nativeUsbActiveRef.current = true;
+        nativeParseStateRef.current = { binaryQueue: [], asciiBuffer: '' };
+        setTransportType('android-usb');
+        setDeviceLabel(result.deviceName || 'USB serial device');
+        setConnected(true);
+        setConnecting(false);
+        sampleCounterRef.current = 0;
+        lastRateCheckRef.current = performance.now();
+        return true;
+      }
 
       if (!nav.serial && !nav.usb) {
         setError(
@@ -537,7 +608,7 @@ export function useArduinoSerial({ onSamplesBatch }: UseArduinoSerialOptions) {
       setConnecting(false);
       return false;
     },
-    [baudRate, disconnect, parseChunk]
+    [androidBridge, androidUsbSupported, baudRate, disconnect, parseChunk]
   );
 
   useEffect(() => {
@@ -550,6 +621,7 @@ export function useArduinoSerial({ onSamplesBatch }: UseArduinoSerialOptions) {
     isSupported,
     serialSupported,
     usbSupported,
+    androidUsbSupported,
     transportType,
     deviceLabel,
     connected,

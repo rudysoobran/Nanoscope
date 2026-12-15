@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BleProfileConfig } from '../types/instrument';
+import {
+  decodeBase64,
+  encodeBase64,
+  getAndroidHardwareBridge,
+  requestNativeConnection,
+} from './androidHardware';
 
 // Standard BLE Serial / UART GATT UUIDs
 const BLE_KNOWN_PROFILES = [
@@ -72,9 +78,10 @@ export interface UseArduinoBluetoothOptions {
 }
 
 export function useArduinoBluetooth({ onSamplesBatch }: UseArduinoBluetoothOptions) {
+  const androidBridge = getAndroidHardwareBridge();
   const [isSupported] = useState<boolean>(() => {
     if (typeof navigator === 'undefined') return false;
-    return 'bluetooth' in navigator;
+    return 'bluetooth' in navigator || (androidBridge?.isBluetoothSupported() ?? false);
   });
 
   const [connected, setConnected] = useState(false);
@@ -92,6 +99,7 @@ export function useArduinoBluetooth({ onSamplesBatch }: UseArduinoBluetoothOptio
   });
 
   const deviceRef = useRef<BleDeviceLike | null>(null);
+  const nativeBleActiveRef = useRef(false);
   const txCharRef = useRef<BleCharacteristicLike | null>(null);
   const rxCharRef = useRef<BleCharacteristicLike | null>(null);
   const asciiBufferRef = useRef('');
@@ -201,6 +209,10 @@ export function useArduinoBluetooth({ onSamplesBatch }: UseArduinoBluetoothOptio
   );
 
   const disconnect = useCallback(async () => {
+    if (nativeBleActiveRef.current) {
+      androidBridge?.disconnectBluetooth();
+      nativeBleActiveRef.current = false;
+    }
     try {
       if (txCharRef.current) {
         txCharRef.current.removeEventListener('characteristicvaluechanged', handleNotification);
@@ -225,9 +237,13 @@ export function useArduinoBluetooth({ onSamplesBatch }: UseArduinoBluetoothOptio
     setConnecting(false);
     setDeviceName(null);
     setActiveServiceLabel(null);
-  }, [handleNotification]);
+  }, [androidBridge, handleNotification]);
 
   const sendCommand = useCallback(async (cmd: string) => {
+    if (nativeBleActiveRef.current) {
+      const payload = new TextEncoder().encode(`${cmd.trim()}\n`);
+      return androidBridge?.writeBluetooth(encodeBase64(payload)) ?? false;
+    }
     const ch = rxCharRef.current;
     if (!ch) return false;
     try {
@@ -241,10 +257,38 @@ export function useArduinoBluetooth({ onSamplesBatch }: UseArduinoBluetoothOptio
     } catch {
       return false;
     }
-  }, []);
+  }, [androidBridge]);
 
   const connect = useCallback(async () => {
     setError(null);
+    if (androidBridge?.isBluetoothSupported()) {
+      setConnecting(true);
+      const requestId = `ble-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const result = await requestNativeConnection('bluetooth', requestId, () =>
+        androidBridge.requestBluetooth(
+          bleConfig.profile,
+          bleConfig.customServiceUuid.trim().toLowerCase(),
+          bleConfig.customTxUuid.trim().toLowerCase(),
+          bleConfig.customRxUuid.trim().toLowerCase(),
+          requestId
+        )
+      );
+      if (!result || result.error) {
+        setConnecting(false);
+        setError(result?.message || 'Bluetooth connection request timed out. Try again.');
+        return false;
+      }
+
+      nativeBleActiveRef.current = true;
+      setDeviceName(result.deviceName || 'Bluetooth Nano');
+      setActiveServiceLabel(result.serviceLabel || 'BLE UART');
+      setConnected(true);
+      setConnecting(false);
+      sampleCounterRef.current = 0;
+      lastRateCheckRef.current = performance.now();
+      return true;
+    }
+
     const nav = navigator as NavigatorWithBluetooth;
     if (!nav.bluetooth) {
       setError(
@@ -366,7 +410,38 @@ export function useArduinoBluetooth({ onSamplesBatch }: UseArduinoBluetoothOptio
       setError(err instanceof Error ? err.message : 'Bluetooth connection failed.');
       return false;
     }
-  }, [bleConfig, disconnect, handleNotification]);
+  }, [androidBridge, bleConfig, disconnect, handleNotification]);
+
+  useEffect(() => {
+    if (!androidBridge?.isBluetoothSupported()) return;
+
+    const handleData = (event: Event) => {
+      const { base64 } = (event as CustomEvent<{ base64: string }>).detail;
+      try {
+        parseIncomingBytes(decodeBase64(base64));
+      } catch (readErr) {
+        setError(readErr instanceof Error ? readErr.message : 'Invalid Bluetooth data received.');
+      }
+    };
+    const handleDisconnect = (event: Event) => {
+      const { message } = (event as CustomEvent<{ message?: string }>).detail ?? {};
+      nativeBleActiveRef.current = false;
+      setConnected(false);
+      setConnecting(false);
+      setDeviceName(null);
+      setActiveServiceLabel(null);
+      asciiBufferRef.current = '';
+      binaryQueueRef.current = [];
+      if (message) setError(message);
+    };
+
+    window.addEventListener('nanoscope:bluetooth-data', handleData);
+    window.addEventListener('nanoscope:bluetooth-disconnected', handleDisconnect);
+    return () => {
+      window.removeEventListener('nanoscope:bluetooth-data', handleData);
+      window.removeEventListener('nanoscope:bluetooth-disconnected', handleDisconnect);
+    };
+  }, [androidBridge, parseIncomingBytes]);
 
   useEffect(() => {
     return () => {
