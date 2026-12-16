@@ -10,7 +10,13 @@ export type SerialProtocol = 'auto' | 'binary' | 'csv';
 export type TransportType = 'serial' | 'webusb' | 'android-usb' | null;
 
 interface SerialPortLike {
-  open: (options: { baudRate: number }) => Promise<void>;
+  open: (options: {
+    baudRate: number;
+    dataBits?: 7 | 8;
+    stopBits?: 1 | 2;
+    parity?: 'none' | 'even' | 'odd';
+    flowControl?: 'none' | 'hardware';
+  }) => Promise<void>;
   close: () => Promise<void>;
   readable: ReadableStream<Uint8Array> | null;
   writable: WritableStream<Uint8Array> | null;
@@ -462,9 +468,16 @@ export function useArduinoSerial({ onSamplesBatch }: UseArduinoSerialOptions) {
 
       // Prefer Web Serial on Desktop; automatically use WebUSB on Android (Samsung S20 FE)
       if (nav.serial) {
+        let port: SerialPortLike | null = null;
         try {
-          const port = await nav.serial.requestPort();
-          await port.open({ baudRate: activeBaud });
+          port = await nav.serial.requestPort();
+          await port.open({
+            baudRate: activeBaud,
+            dataBits: 8,
+            stopBits: 1,
+            parity: 'none',
+            flowControl: 'none',
+          });
           portRef.current = port;
           keepReadingRef.current = true;
           setTransportType('serial');
@@ -476,7 +489,7 @@ export function useArduinoSerial({ onSamplesBatch }: UseArduinoSerialOptions) {
 
           void (async () => {
             const parseState = { binaryQueue: [] as number[], asciiBuffer: '' };
-            while (port.readable && keepReadingRef.current) {
+            while (port && port.readable && keepReadingRef.current) {
               const reader = port.readable.getReader();
               readerRef.current = reader;
               try {
@@ -503,11 +516,25 @@ export function useArduinoSerial({ onSamplesBatch }: UseArduinoSerialOptions) {
 
           return true;
         } catch (err) {
+          if (port) {
+            try {
+              await port.close();
+            } catch {
+              // Ignore cleanup close errors
+            }
+          }
           setConnecting(false);
           if (err instanceof Error && err.name === 'NotFoundError') {
             return false;
           }
-          setError(err instanceof Error ? err.message : 'Failed to open USB serial port.');
+          const rawMsg = err instanceof Error ? err.message : 'Failed to open USB serial port.';
+          if (/com-state|setcommstate|networkerror|failed to open serial port/i.test(rawMsg)) {
+            setError(
+              `${rawMsg} — Close Arduino IDE / Serial Monitor, unplug & replug the Nano USB cable, verify it is not a Bluetooth COM port, and try 115200 baud.`
+            );
+          } else {
+            setError(rawMsg);
+          }
           return false;
         }
       }
