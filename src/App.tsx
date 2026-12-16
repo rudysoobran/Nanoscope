@@ -10,6 +10,7 @@ import { NanoSetupView } from './components/NanoSetupView';
 import { UsersGuideView } from './components/UsersGuideView';
 import { SerialConsoleDrawer } from './components/SerialConsoleDrawer';
 import { FunctionGeneratorPanel } from './components/FunctionGeneratorPanel';
+import { QrInstallSection } from './components/QrInstallSection';
 import { useArduinoSerial } from './hooks/useArduinoSerial';
 import { useArduinoBluetooth } from './hooks/useArduinoBluetooth';
 import {
@@ -732,6 +733,8 @@ export default function App() {
                 compact={activeTab === 'bench'}
               />
             )}
+
+            {activeTab === 'bench' && <QrInstallSection compact />}
           </div>
         </main>
       )}
